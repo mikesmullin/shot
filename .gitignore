@@ -1,0 +1,11 @@
+# Local checkout of the upstream Hex repo used for the toolchain (tmp/hex)
+/tmp/
+
+# Toolchain symlink into tmp/hex/.toolchain
+/.toolchain
+
+# Blood compiler store
+/.blood/
+
+# Build outputs
+/.build/

@@ -1,0 +1,34 @@
+/// Shot host: wall-clock timestamps (local time) and sleep.
+namespace shot_host
+
+@target(os: "linux")
+pub shareable extern service ClockShim {
+    fn stamp(mut out: [u8]) -> u64 = "shot_clock_stamp"
+    fn file_stamp(mut out: [u8]) -> u64 = "shot_clock_file_stamp"
+    fn sleep_ms(ms: u64) = "shot_clock_sleep_ms"
+}
+
+/// Local wall-clock time as "YYYY-MM-DDTHH:MM:SS".
+pub fn clock_stamp() -> str needs { ClockShim } {
+    provide { std.mem.Arena } {
+        let buf: [u8] = std.slice.new<u8>(64, 0u8)
+        let n = ClockShim.stamp(mut buf)
+        if n == 0 || n > buf.len() { return "" }
+        std.text.from_utf8_slice(buf[0..n]) ?? ""
+    }
+}
+
+/// Local wall-clock time as "YYYYMMDD-HHMMSS" (for filenames).
+pub fn clock_file_stamp() -> str needs { ClockShim } {
+    provide { std.mem.Arena } {
+        let buf: [u8] = std.slice.new<u8>(64, 0u8)
+        let n = ClockShim.file_stamp(mut buf)
+        if n == 0 || n > buf.len() { return "" }
+        std.text.from_utf8_slice(buf[0..n]) ?? ""
+    }
+}
+
+/// Sleep for `ms` milliseconds.
+pub fn sleep_ms(ms: u64) needs { ClockShim } {
+    ClockShim.sleep_ms(ms)
+}

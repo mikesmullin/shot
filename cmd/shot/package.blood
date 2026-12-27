@@ -1,0 +1,15 @@
+/// `shot_cmd`: thin binary root for Shot.
+Package {
+    name: "shot_cmd"
+    entry: "shot_cmd.main"
+    caps: [.Fs, .Clock, .Env, .Stdio, .Process, .Random]
+    ffi: Ffi {
+        symbols: ["shot_overlay_*", "shot_voice_*", "shot_clock_*"]
+    }
+    deps: [
+        Dep { name: "shot", caps: [.Fs, .Clock, .Env, .Stdio, .Process, .Random], allow_ffi: true }
+    ]
+    batches: [
+        Batch { name: "shot_cmd", include: ["cmd/shot/*.blood"] }
+    ]
+}

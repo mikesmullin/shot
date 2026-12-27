@@ -1,0 +1,15 @@
+/// `shot_host`: thin X11 host bridge for Shot (overlay window, pointer grab, PNG composite).
+Package {
+    name: "shot_host"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi {
+        symbols: ["shot_overlay_*", "shot_voice_*", "shot_clock_*"]
+        linux: Link {
+            c_sources: ["linux/overlay_linux.c", "linux/voice_linux.c", "linux/clock_linux.c"]
+            include_dirs: ["linux"]
+            c_flags: ["-std=c11", "-D_GNU_SOURCE", "-O2", "-Wall", "-Wextra"]
+            libs: ["X11", "m"]
+        }
+    }
+}

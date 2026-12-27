@@ -1,0 +1,10 @@
+/// Shot workspace: a focused X11 screenshot + annotate + cite tool for awesomeWM.
+/// Additive build — only what we need, one feature at a time.
+Workspace {
+    toolchain: "0.0.25"
+    members: [
+        "libs/shot_host",
+        "src",
+        "cmd/shot",
+    ]
+}

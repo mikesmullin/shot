@@ -1,0 +1,21 @@
+/// Shot host: perception-voice Unix-socket client (one request/response per call).
+namespace shot_host
+
+@target(os: "linux")
+pub shareable extern service VoiceShim {
+    fn request(sock: [u8], req: [u8], mut out: [u8]) -> u64 = "shot_voice_request"
+}
+
+/// Send one JSON request to the perception-voice socket and return the raw
+/// response JSON (empty string on any failure).
+pub fn voice_request(sock: str, req: str) -> str needs { VoiceShim } {
+    provide { std.mem.Arena } {
+        let sb = std.bytes.of_str(sock)
+        let rb = std.bytes.of_str(req)
+        let buf: [u8] = std.slice.new<u8>(65536, 0u8)
+        let raw_n = VoiceShim.request(sb.view_of(), rb.view_of(), mut buf)
+        let n = if raw_n > buf.len() { buf.len() } else { raw_n }
+        if n == 0 { return "" }
+        std.text.from_utf8_slice(buf[0..n]) ?? ""
+    }
+}

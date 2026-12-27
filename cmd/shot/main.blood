@@ -1,0 +1,11 @@
+/// Binary entry point for Shot.
+namespace shot_cmd
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Argv, shot_host.OverlayShim, shot_host.VoiceShim, shot_host.ClockShim } {
+        let action = shot.capture_and_annotate()
+        let msg = if action == 1 { "saved\n" } else if action == 2 { "cancel\n" } else { "failed\n" }
+        let _ = std.sys.Stdio.write_out(msg) ?? ()
+        if action == 1 { 0 } else { 1 }
+    }
+}

@@ -1,0 +1,12 @@
+/// `shot`: X11 screenshot + annotate + cite core. Pure Blood; no .Net.
+Package {
+    name: "shot"
+    version: "0.1.0"
+    caps: [.Fs, .Clock, .Env, .Stdio, .Process, .Random]
+    deps: [
+        Dep { name: "shot_host", allow_ffi: true }
+    ]
+    batches: [
+        Batch { name: "shot", include: ["src/*.blood"] }
+    ]
+}

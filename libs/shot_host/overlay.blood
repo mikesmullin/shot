@@ -1,0 +1,49 @@
+/// Shot host: X11 overlay bindings (region picker + red freehand drawing).
+namespace shot_host
+
+@target(os: "linux")
+pub shareable extern service OverlayShim {
+    fn begin() -> u64 = "shot_overlay_begin"
+    fn next() -> u64 = "shot_overlay_next"
+    fn group_store(out_path: [u8]) -> u64 = "shot_overlay_group_store"
+    fn context_store(out_path: [u8]) -> u64 = "shot_overlay_context_store"
+    fn finish() -> u64 = "shot_overlay_finish"
+    fn abort() = "shot_overlay_abort"
+}
+
+/// Capture the root window and open the overlay over the frozen screenshot.
+pub fn overlay_begin() -> bool needs { OverlayShim } {
+    OverlayShim.begin() != 0
+}
+
+/// Block until the next control event:
+/// 1=Enter (conclude), 2=Escape (cancel), 3='n' (next group), 4='r' (reset),
+/// 5=region selected, 0=overlay not open.
+pub fn overlay_next() -> u64 needs { OverlayShim } {
+    OverlayShim.next()
+}
+
+/// Snapshot the current group (annotation bounds + 20px margin, clamped to the
+/// region) and hold its PNG in memory under `out_path`; clears annotations.
+/// Returns 0 = failed, 1 = stored (annotated), 2 = stored (no annotations).
+pub fn overlay_group_store(out_path: str) -> u64 needs { OverlayShim } {
+    let op = std.bytes.of_str(out_path)
+    OverlayShim.group_store(op.view_of())
+}
+
+/// Hold the whole unannotated capture region (the original rect draw) in memory
+/// as the context image for the citation report.
+pub fn overlay_context_store(out_path: str) -> bool needs { OverlayShim } {
+    let op = std.bytes.of_str(out_path)
+    OverlayShim.context_store(op.view_of()) != 0
+}
+
+/// Write every held group PNG to its path, close the overlay. Returns files written.
+pub fn overlay_finish() -> u64 needs { OverlayShim } {
+    OverlayShim.finish()
+}
+
+/// Close the overlay and discard everything held.
+pub fn overlay_abort() needs { OverlayShim } {
+    OverlayShim.abort()
+}
