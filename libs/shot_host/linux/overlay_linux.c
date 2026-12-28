@@ -45,7 +45,7 @@
 // each within SHOT_CLICK_WINDOW_MS of the previous) cancels the session.
 #define SHOT_CLICK_STREAK_MAX 4
 #define SHOT_CLICK_WINDOW_MS 2000LL
-// Cancel gesture #2 (wall clock): no key press or mouse click for this long
+// Cancel gesture #2 (wall clock): no key press or mouse movement for this long
 // cancels the session, so a dead keyboard can never strand the user.
 #define SHOT_IDLE_TIMEOUT_MS 30000LL
 
@@ -81,7 +81,7 @@ static int g_drawing = 0;
 static int g_last_x = 0, g_last_y = 0;
 
 // Cancel-gesture state
-static long long g_last_activity_ms = 0; // last key press / mouse click (idle timer)
+static long long g_last_activity_ms = 0; // last key press / mouse movement (idle timer)
 static int g_click_streak = 0;           // consecutive no-drag clicks
 static long long g_last_click_ms = 0;    // time of the last counted click
 static int g_press_x = 0, g_press_y = 0; // where the current button went down
@@ -499,7 +499,7 @@ uint64_t shot_overlay_next(void) {
         XNextEvent(g_dpy, &ev);
 
         // ---- cancel gestures ----
-        // Wall clock: a key press or mouse click is activity; motion is not.
+        // Wall clock: a key press or mouse movement is activity.
         // Mouse-only: 4 no-drag clicks in a row cancel (a drag or a key press
         // breaks the streak, so deliberate work is never mistaken for it).
         if (ev.type == KeyPress) {
@@ -510,12 +510,15 @@ uint64_t shot_overlay_next(void) {
             g_press_x = ev.xbutton.x;
             g_press_y = ev.xbutton.y;
             g_press_moved = 0;
-        } else if (ev.type == MotionNotify && (g_dragging || g_drawing)) {
-            int dx = abs(ev.xmotion.x - g_press_x);
-            int dy = abs(ev.xmotion.y - g_press_y);
-            if (dx >= 5 || dy >= 5) {
-                g_press_moved = 1;
-                g_click_streak = 0;
+        } else if (ev.type == MotionNotify) {
+            g_last_activity_ms = now_ms();
+            if (g_dragging || g_drawing) {
+                int dx = abs(ev.xmotion.x - g_press_x);
+                int dy = abs(ev.xmotion.y - g_press_y);
+                if (dx >= 5 || dy >= 5) {
+                    g_press_moved = 1;
+                    g_click_streak = 0;
+                }
             }
         } else if (ev.type == ButtonRelease && ev.xbutton.button == Button1) {
             if (g_press_moved) {

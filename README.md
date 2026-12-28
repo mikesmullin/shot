@@ -16,7 +16,7 @@ Press **Print Screen**:
    - **`r`** — reset: discard all held PNGs and annotations, restart numbering at 1, back to region pick.
    - **Escape** — cancel: discard everything, exit.
    - **4 clicks in a row** (no drag between them) — cancel: discard everything, exit. A mouse-only escape hatch for when the keyboard is not working.
-   - **30 seconds idle** (no key press or mouse click) — cancel: discard everything, exit.
+   - **30 seconds idle** (no key press or mouse movement) — cancel: discard everything, exit.
 
 Each citation group produces **one PNG** whose bounds are the union of that group's red annotations **+ 20px margin**, clamped to the selected region (no annotations → the whole region). So drawing on the left then the right yields one PNG spanning both with a 20px border.
 
