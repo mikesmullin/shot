@@ -1,7 +1,8 @@
 /// Shot core: X11 screenshot + annotate + cite.
-/// Press Print: pick a region, draw red lines, `n` for another citation group,
-/// Enter concludes (writes PNGs + clipboard citation report), Escape cancels,
-/// `r` resets. Speech during each group comes from perception-voice.
+/// Press Print: pick a region, draw red lines (Ctrl+Z undoes the last stroke),
+/// `n` for another citation group, Enter concludes (writes PNGs + clipboard
+/// citation report), Escape cancels, `r` resets. Speech during each group
+/// comes from perception-voice.
 namespace shot
 
 priv const VOICE_SOCK_DEFAULT: str = "/workspace/perception-voice/perception.sock"
@@ -206,8 +207,9 @@ priv fn clipboard_copy_image(path: str) -> bool needs { std.sys.Env, std.sys.Fs,
 // ---- capture + annotate ----
 
 /// Capture a fullscreen screenshot, run the interactive overlay (region pick,
-/// red freehand drawing, 'n' next group, 'r' reset, Enter conclude, Escape
-/// cancel), and on conclude write the annotated PNGs + the clipboard report.
+/// red freehand drawing with Ctrl+Z undo, 'n' next group, 'r' reset, Enter
+/// conclude, Escape cancel), and on conclude write the annotated PNGs + the
+/// clipboard report.
 /// Returns 1=saved, 2=cancel, 0=failed.
 pub fn capture_and_annotate() -> u64
     needs { shot_host.OverlayShim, shot_host.VoiceShim, shot_host.ClockShim,

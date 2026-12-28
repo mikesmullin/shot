@@ -14,6 +14,7 @@ Press **Print Screen**:
    - **Enter / Space** — conclude: writes the annotated PNGs to `~/Pictures/` and the citation groups to the clipboard, exits. If **no annotation was drawn** (plain screenshot), the clipboard gets the **PNG image pixels** (`image/png`, scrot-style) instead of the text report.
    - **`n`** — finalize this citation group (holds its PNG in memory), clear the annotations, and start the next numbered group (same region).
    - **`r`** — reset: discard all held PNGs and annotations, restart numbering at 1, back to region pick.
+   - **Ctrl+Z** — undo the last red stroke (drawing phase).
    - **Escape** — cancel: discard everything, exit.
    - **30 seconds idle** (no key press or mouse movement) — cancel: discard everything, exit.
 

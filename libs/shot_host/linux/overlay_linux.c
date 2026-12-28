@@ -16,7 +16,8 @@
 //
 // Phase 0 (select): crosshair cursor, drag a rectangle (XOR rubber band — no
 // full-frame repaint per motion). Enter/Space picks the whole screen.
-// Phase 1 (draw): pencil cursor, freehand red lines.
+// Phase 1 (draw): pencil cursor, freehand red lines; Ctrl+Z undoes the last
+// stroke.
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
@@ -584,6 +585,17 @@ uint64_t shot_overlay_next(void) {
             } else if (ev.type == KeyPress) {
                 KeySym ks = XLookupKeysym(&ev.xkey, 0);
                 if (ks == XK_Escape) return SHOT_EV_CANCEL;
+                else if ((ev.xkey.state & ControlMask) && (ks == XK_z || ks == XK_Z)) {
+                    // Ctrl+Z: undo the last annotation stroke.
+                    if (g_pts_n > 0) {
+                        size_t i = g_pts_n - 1;
+                        while (i > 0 && !g_pts[i].new_stroke) i--;
+                        g_pts_n = i;      // drop the whole last stroke
+                        g_drawing = 0;   // stop any in-progress stroke cleanly
+                        rebuild_disp();
+                        XFlush(g_dpy);
+                    }
+                }
                 else if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_space)
                     return SHOT_EV_DONE;
                 else if (ks == XK_n || ks == XK_N) return SHOT_EV_NEXT_GROUP;
