@@ -4,7 +4,8 @@
 //   shot_overlay_begin()               capture the root window and open the overlay in phase 0
 //   shot_overlay_next()                block until a control event, return:
 //                                        1 = ENTER (conclude citation)
-//                                        2 = ESCAPE (cancel)
+//                                        2 = CANCEL (Escape key, 4 no-drag clicks
+//                                            in a row, or 30s idle)
 //                                        3 = 'n' (finalize group, start next)
 //                                        4 = 'r' (reset to group 1)
 //                                        5 = region selected (phase 0 -> draw phase)
@@ -26,6 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <sys/select.h>
+#include <time.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -38,6 +41,13 @@
 #define SHOT_EV_RECT 5
 
 #define SHOT_ANNOT_MARGIN 20
+// Cancel gesture #1 (mouse-only): 4 clicks in a row (no drag between them,
+// each within SHOT_CLICK_WINDOW_MS of the previous) cancels the session.
+#define SHOT_CLICK_STREAK_MAX 4
+#define SHOT_CLICK_WINDOW_MS 2000LL
+// Cancel gesture #2 (wall clock): no key press or mouse click for this long
+// cancels the session, so a dead keyboard can never strand the user.
+#define SHOT_IDLE_TIMEOUT_MS 30000LL
 
 typedef struct { int x, y, new_stroke; } Pt;
 typedef struct { unsigned char *png; int len; char *path; } StoredGroup;
@@ -69,6 +79,13 @@ static int g_rband_on = 0; // XOR rubber band currently painted
 static int g_rb_x0 = 0, g_rb_y0 = 0, g_rb_x1 = 0, g_rb_y1 = 0;
 static int g_drawing = 0;
 static int g_last_x = 0, g_last_y = 0;
+
+// Cancel-gesture state
+static long long g_last_activity_ms = 0; // last key press / mouse click (idle timer)
+static int g_click_streak = 0;           // consecutive no-drag clicks
+static long long g_last_click_ms = 0;    // time of the last counted click
+static int g_press_x = 0, g_press_y = 0; // where the current button went down
+static int g_press_moved = 0;            // pointer dragged since that press
 
 // ---- freehand rasterizer (red chalk) ----
 static float seg_dist(float px, float py, float ax, float ay, float bx, float by) {
@@ -233,6 +250,12 @@ static void show_plain_base(void) {
     put_full();
 }
 
+static long long now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + (long long)ts.tv_nsec / 1000000;
+}
+
 // ---- window lifecycle ----
 static void overlay_close_window(void) {
     if (g_dpy != NULL) {
@@ -262,6 +285,8 @@ static void overlay_close_window(void) {
     g_drawing = 0;
     g_rband_on = 0;
     g_sel_x = g_sel_y = g_sel_w = g_sel_h = 0;
+    g_click_streak = 0;
+    g_press_moved = 0;
 }
 
 static void set_cursor_pencil(void) {
@@ -376,11 +401,32 @@ static int overlay_open_window(void) {
     }
 
     g_phase = 0;
+    g_last_activity_ms = now_ms();
+    g_click_streak = 0;
+    g_last_click_ms = 0;
+    g_press_moved = 0;
     XMapWindow(g_dpy, g_win);
-    XGrabPointer(g_dpy, g_win, True,
-                 ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
-                 GrabModeAsync, GrabModeAsync, g_win, None, CurrentTime);
-    XGrabKeyboard(g_dpy, g_win, True, GrabModeAsync, GrabModeAsync, CurrentTime);
+    // XMapWindow is async: the window is not viewable until the server has
+    // processed the map. Grabbing a non-viewable window fails (GrabNotViewable),
+    // and the old code ignored the return codes — so a grab that did not take
+    // left the keyboard going to the focused window (e.g. the terminal) instead
+    // of the overlay, and ESC/Enter never reached us. XSync forces the map to
+    // be processed first; retry briefly in case the WM is still settling.
+    XSync(g_dpy, False);
+    for (int attempt = 0;; attempt++) {
+        int pr = XGrabPointer(g_dpy, g_win, True,
+                              ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
+                              GrabModeAsync, GrabModeAsync, g_win, None, CurrentTime);
+        int kr = XGrabKeyboard(g_dpy, g_win, True,
+                               GrabModeAsync, GrabModeAsync, CurrentTime);
+        if (pr == GrabSuccess && kr == GrabSuccess) break;
+        if (attempt >= 10) break; // give up; idle/4-click escapes still work
+        XUngrabPointer(g_dpy, CurrentTime);
+        XUngrabKeyboard(g_dpy, CurrentTime);
+        XSync(g_dpy, False);
+        struct timespec ts = { 0, 10000000 }; // 10ms
+        nanosleep(&ts, NULL);
+    }
     set_cursor_cross();
     put_full();
     XFlush(g_dpy);
@@ -433,8 +479,56 @@ uint64_t shot_overlay_begin(void) {
 uint64_t shot_overlay_next(void) {
     if (g_dpy == NULL || g_win == 0) return SHOT_EV_NONE;
     for (;;) {
+        // Wait for the next X event, waking at the 30s idle deadline so the
+        // wall-clock cancel can fire even while the overlay sits untouched.
+        if (XPending(g_dpy) == 0) {
+            long long now = now_ms();
+            long long elapsed = now - g_last_activity_ms;
+            if (elapsed >= SHOT_IDLE_TIMEOUT_MS) return SHOT_EV_CANCEL;
+            int x11fd = ConnectionNumber(g_dpy);
+            fd_set fds;
+            FD_ZERO(&fds);
+            FD_SET(x11fd, &fds);
+            struct timeval tv;
+            long long remaining = SHOT_IDLE_TIMEOUT_MS - elapsed;
+            tv.tv_sec = (time_t)(remaining / 1000);
+            tv.tv_usec = (suseconds_t)((remaining % 1000) * 1000);
+            if (select(x11fd + 1, &fds, NULL, NULL, &tv) <= 0) continue;
+        }
         XEvent ev;
         XNextEvent(g_dpy, &ev);
+
+        // ---- cancel gestures ----
+        // Wall clock: a key press or mouse click is activity; motion is not.
+        // Mouse-only: 4 no-drag clicks in a row cancel (a drag or a key press
+        // breaks the streak, so deliberate work is never mistaken for it).
+        if (ev.type == KeyPress) {
+            g_last_activity_ms = now_ms();
+            g_click_streak = 0;
+        } else if (ev.type == ButtonPress && ev.xbutton.button == Button1) {
+            g_last_activity_ms = now_ms();
+            g_press_x = ev.xbutton.x;
+            g_press_y = ev.xbutton.y;
+            g_press_moved = 0;
+        } else if (ev.type == MotionNotify && (g_dragging || g_drawing)) {
+            int dx = abs(ev.xmotion.x - g_press_x);
+            int dy = abs(ev.xmotion.y - g_press_y);
+            if (dx >= 5 || dy >= 5) {
+                g_press_moved = 1;
+                g_click_streak = 0;
+            }
+        } else if (ev.type == ButtonRelease && ev.xbutton.button == Button1) {
+            if (g_press_moved) {
+                g_click_streak = 0;
+            } else {
+                long long t = now_ms();
+                g_click_streak = (t - g_last_click_ms <= SHOT_CLICK_WINDOW_MS)
+                                   ? g_click_streak + 1 : 1;
+                g_last_click_ms = t;
+                if (g_click_streak >= SHOT_CLICK_STREAK_MAX) return SHOT_EV_CANCEL;
+            }
+        }
+
         if (ev.type == Expose) {
             if (g_phase == 0) {
                 show_plain_base();
